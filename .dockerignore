@@ -1,0 +1,8 @@
+**
+!pom.xml
+!src/
+!src/**
+!discovery/
+!discovery/pom.xml
+!discovery/src/
+!discovery/src/**

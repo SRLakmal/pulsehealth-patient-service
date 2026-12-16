@@ -1,0 +1,138 @@
+name: PulseHealth Member 01
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Publish and deploy the tested image to the configured ECS service
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: pulsehealth_test
+          POSTGRES_USER: pulsehealth
+          POSTGRES_PASSWORD: test-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U pulsehealth -d pulsehealth_test"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Verify with PostgreSQL and collect coverage
+        run: mvn -B -ntp clean verify
+      - name: SonarQube Cloud quality gate
+        if: vars.SONAR_PROJECT_KEY != '' && github.event_name != 'pull_request'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          PROJECT: ${{ vars.SONAR_PROJECT_KEY }}
+          ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+        run: |
+          mvn -B -ntp org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar \
+            -Dsonar.host.url=https://sonarcloud.io -Dsonar.projectKey="$PROJECT" \
+            -Dsonar.organization="$ORGANIZATION" -Dsonar.qualitygate.wait=true
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/owasp/dependency-check-data
+          key: nvd-m1-v1-${{ github.run_id }}
+          restore-keys: nvd-m1-v1-
+      - name: OWASP dependency gate before Docker
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          mvn -B -ntp org.owasp:dependency-check-maven:13.1.0:check \
+            -DnvdApiKeyEnvironmentVariable=NVD_API_KEY -DfailBuildOnCVSS=7 -DfailOnError=true
+      - name: Package tested JAR and scan with Trivy
+        run: |
+          set -eo pipefail
+          docker build -f ci.Dockerfile -t "patient:$GITHUB_SHA" .
+          docker save "patient:$GITHUB_SHA" > "$RUNNER_TEMP/patient.tar"
+          docker run --rm -v "$RUNNER_TEMP/patient.tar:/image.tar:ro" ghcr.io/aquasecurity/trivy:0.76.1 \
+            image --scanners vuln --input /image.tar --severity HIGH,CRITICAL --exit-code 1 --timeout 15m | tee trivy.txt
+      - name: Exercise all endpoints on the built image
+        run: |
+          export JWT_SECRET=$(openssl rand -hex 32)
+          export DB_PASSWORD=$(openssl rand -hex 20)
+          docker run -d --name smoke-pg -p 127.0.0.1:5433:5432 -e POSTGRES_PASSWORD="$DB_PASSWORD" postgres:16-alpine
+          for n in {1..30}; do docker exec smoke-pg pg_isready -h localhost -U postgres && break || sleep 2; done
+          docker run -d --name smoke-api --network host -e JWT_SECRET -e DB_PASSWORD -e DB_USER=postgres \
+            -e DB_URL=jdbc:postgresql://127.0.0.1:5433/postgres -e BIND_ADDRESS=127.0.0.1 "patient:$GITHUB_SHA"
+          VERIFY_REGISTRY='' python3 demo/check.py | tee smoke.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: member01-evidence
+          path: |
+            target/surefire-reports/*.txt
+            target/site/jacoco/
+            target/dependency-check-report.html
+            trivy.txt
+            smoke.txt
+      - uses: actions/upload-artifact@v4
+        if: inputs.deploy && github.ref == 'refs/heads/main'
+        with:
+          name: patient-image
+          path: ${{ runner.temp }}/patient.tar
+          retention-days: 1
+  deploy:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: member01-deploy
+    environment: member01
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      ECR_REPO: ${{ vars.ECR_REPOSITORY }}
+      CLUSTER: ${{ vars.ECS_CLUSTER }}
+      SERVICE: ${{ vars.ECS_SERVICE }}
+      CONTAINER: ${{ vars.ECS_CONTAINER }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: patient-image
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Release by digest and verify the service revision
+        run: |
+          set -euo pipefail
+          : "${ECR_REPO:?}" "${CLUSTER:?}" "${SERVICE:?}" "${CONTAINER:?}"
+          uri=$(aws ecr describe-repositories --repository-names "$ECR_REPO" --query 'repositories[0].repositoryUri' --output text)
+          aws ecr get-login-password | docker login --username AWS --password-stdin "${uri%%/*}"
+          docker load -i patient.tar
+          tag="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker tag "patient:$GITHUB_SHA" "$uri:$tag"
+          docker push "$uri:$tag"
+          digest=$(aws ecr describe-images --repository-name "$ECR_REPO" --image-ids "imageTag=$tag" --query 'imageDetails[0].imageDigest' --output text)
+          [[ "$digest" == sha256:* ]]
+          current=$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" --query 'services[0].taskDefinition' --output text)
+          aws ecs describe-task-definition --task-definition "$current" --query taskDefinition |
+            jq -e --arg name "$CONTAINER" --arg image "$uri@$digest" '
+              select(any(.containerDefinitions[]; .name == $name)) |
+              (.containerDefinitions[] | select(.name == $name).image) = $image |
+              del(.taskDefinitionArn,.revision,.status,.requiresAttributes,.compatibilities,.registeredAt,.registeredBy,.deregisteredAt)' > task.json
+          revision=$(aws ecs register-task-definition --cli-input-json file://task.json --query taskDefinition.taskDefinitionArn --output text)
+          aws ecs update-service --cluster "$CLUSTER" --service "$SERVICE" --task-definition "$revision" >/dev/null
+          aws ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE"
+          aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" |
+            jq -e --arg rev "$revision" '.services[0] | .taskDefinition == $rev and .runningCount > 0'

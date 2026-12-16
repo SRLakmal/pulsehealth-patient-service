@@ -1,0 +1,11 @@
+{
+  "instanceId": "pulsehealth-patient-service:localhost:8081",
+  "hostName": "localhost",
+  "app": "PULSEHEALTH-PATIENT-SERVICE",
+  "status": "UP",
+  "port": {
+    "$": 8081,
+    "@enabled": "true"
+  },
+  "healthCheckUrl": "http://localhost:8081/actuator/health"
+}

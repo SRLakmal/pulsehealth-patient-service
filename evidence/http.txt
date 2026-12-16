@@ -1,0 +1,22 @@
+PulseHealth | Member 01 | synthetic HTTP checks
+PASS  GET /actuator/health   UP
+PASS  Eureka registry: PULSEHEALTH-PATIENT-SERVICE localhost 8081 UP
+PASS  401  GET  /patients 
+PASS  403  GET  /patients 
+PASS  201  POST /hospitals 
+PASS  200  GET  /hospitals/1c96e47a-44d1-4e86-920c-55757ed5ec98 
+PASS  201  POST /patients 
+PASS  200  GET  /patients/1732b170-7214-4c69-b394-baca8b32c70a 
+PASS  200  GET  /patients 
+PASS  200  PUT  /patients/1732b170-7214-4c69-b394-baca8b32c70a 
+PASS  201  POST /devices 
+PASS  200  GET  /devices/4146387c-3675-496f-8a40-a96578a885a9 
+PASS  403  GET  /devices/4146387c-3675-496f-8a40-a96578a885a9 
+PASS  409  POST /devices DUPLICATE_SERIAL
+PASS  201  POST /devices/assignments 
+PASS  200  GET  /devices/4146387c-3675-496f-8a40-a96578a885a9/patient 
+Member 02 lookup data: {"deviceId": "4146387c-3675-496f-8a40-a96578a885a9", "patientId": "1732b170-7214-4c69-b394-baca8b32c70a", "hospitalId": "1c96e47a-44d1-4e86-920c-55757ed5ec98", "assignmentStatus": "ACTIVE"}
+PASS  409  POST /devices/assignments DEVICE_ALREADY_ASSIGNED
+PASS  200  PUT  /devices/4146387c-3675-496f-8a40-a96578a885a9/unassign?assignmentId=c29c386f-400c-4038-9be6-1a123fc2d052 
+PASS  404  GET  /devices/4146387c-3675-496f-8a40-a96578a885a9/patient DEVICE_NOT_ASSIGNED
+PASS  All 11 Member 01 routes exercised.

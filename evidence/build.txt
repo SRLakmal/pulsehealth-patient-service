@@ -1,0 +1,8 @@
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.130 s -- in lk.ousl.pulsehealth.DeviceUnitTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 17.47 s -- in lk.ousl.pulsehealth.RegistryIntegrationTest
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0
+[INFO] --- jacoco:0.8.14:report (report) @ pulsehealth-patient-service ---
+[INFO] Analyzed bundle 'pulsehealth-patient-service' with 22 classes
+[INFO] BUILD SUCCESS
+[INFO] Total time:  21.413 s
+[INFO] Finished at: 2026-12-16T12:33:52+05:30

@@ -1,0 +1,4 @@
+2026-12-16T12:34:07.613+05:30  INFO 537 --- [pulsehealth-patient-service] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://127.0.0.1:55435/postgres (PostgreSQL 16.12)
+2026-12-16T12:34:07.750+05:30  INFO 537 --- [pulsehealth-patient-service] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 1 migration to schema "public", now at version v1 (execution time 00:00.018s)
+2026-12-16T12:34:10.028+05:30  INFO 537 --- [pulsehealth-patient-service] [           main] lk.ousl.pulsehealth.PatientApplication   : Started PatientApplication in 5.561 seconds (process running for 6.246)
+2026-12-16T12:34:10.129+05:30  INFO 537 --- [pulsehealth-patient-service] [foReplicator-%d] com.netflix.discovery.DiscoveryClient    : DiscoveryClient_PULSEHEALTH-PATIENT-SERVICE/pulsehealth-patient-service:localhost:8081 - registration status: 204

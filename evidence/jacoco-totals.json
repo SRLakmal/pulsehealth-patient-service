@@ -1,0 +1,32 @@
+[
+  {
+    "type": "INSTRUCTION",
+    "missed": "86",
+    "covered": "953"
+  },
+  {
+    "type": "BRANCH",
+    "missed": "15",
+    "covered": "25"
+  },
+  {
+    "type": "LINE",
+    "missed": "10",
+    "covered": "158"
+  },
+  {
+    "type": "COMPLEXITY",
+    "missed": "17",
+    "covered": "77"
+  },
+  {
+    "type": "METHOD",
+    "missed": "5",
+    "covered": "69"
+  },
+  {
+    "type": "CLASS",
+    "missed": "0",
+    "covered": "22"
+  }
+]

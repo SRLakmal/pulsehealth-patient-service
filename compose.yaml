@@ -1,0 +1,47 @@
+name: pulsehealth-member01
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pulsehealth
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run Start-Demo.ps1 first}
+      POSTGRES_DB: patient_management_db
+    volumes:
+      - registrydata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "pulsehealth", "-d", "patient_management_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  discovery:
+    build: ./discovery
+    ports: ["127.0.0.1:8761:8761"]
+  patient:
+    build: .
+    ports: ["127.0.0.1:8081:8081"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      discovery:
+        condition: service_started
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/patient_management_db
+      DB_USER: pulsehealth
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Run Start-Demo.ps1 first}
+      EUREKA_ENABLED: "true"
+      EUREKA_URL: ${EUREKA_URL:-http://discovery:8761/eureka/}
+      SERVICE_HOST: ${SERVICE_HOST:-localhost}
+      SERVICE_PORT: "8081"
+  demo:
+    image: python:3.12-alpine
+    profiles: ["check"]
+    volumes:
+      - ./demo:/demo:ro
+    environment:
+      BASE_URL: http://patient:8081
+      VERIFY_REGISTRY: ${EUREKA_URL:-http://discovery:8761/eureka/}
+      JWT_SECRET: ${JWT_SECRET}
+    entrypoint: ["python", "/demo/check.py"]
+volumes:
+  registrydata:

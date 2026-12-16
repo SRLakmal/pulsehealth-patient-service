@@ -1,0 +1,12 @@
+Resolved PULSEHEALTH-PATIENT-SERVICE from Eureka.
+GET http://localhost:8081/api/v1/devices/a8f0e7fb-2d8b-45fd-9b46-f7b19345dea8/patient
+200 {
+  "success": true,
+  "message": "Operation completed successfully",
+  "data": {
+    "deviceId": "a8f0e7fb-2d8b-45fd-9b46-f7b19345dea8",
+    "patientId": "d2825e3c-6963-4942-afeb-249cdcd78176",
+    "hospitalId": "3904b827-92b0-4865-9bf7-15e0502cd71c",
+    "assignmentStatus": "ACTIVE"
+  }
+}

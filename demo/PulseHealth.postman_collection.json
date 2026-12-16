@@ -1,0 +1,435 @@
+{
+  "info": {
+    "name": "PulseHealth | Member 01",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "lookupToken",
+      "value": ""
+    },
+    {
+      "key": "hospitalId",
+      "value": ""
+    },
+    {
+      "key": "patientId",
+      "value": ""
+    },
+    {
+      "key": "deviceId",
+      "value": ""
+    },
+    {
+      "key": "assignmentId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Register hospital",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/hospitals",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"hospitalName\": \"Demo Hospital\",\n  \"location\": \"Colombo\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"hospitalId\", pm.response.json().data.hospitalId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Find hospital",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/hospitals/{{hospitalId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Register patient",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/patients",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"hospitalId\": \"{{hospitalId}}\",\n  \"patientName\": \"Demo Case A\",\n  \"dateOfBirth\": \"1998-05-14\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"patientId\", pm.response.json().data.patientId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Find patient",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/patients/{{patientId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "List patients",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/patients",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Update patient",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/v1/patients/{{patientId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"patientName\": \"Demo Case B\",\n  \"dateOfBirth\": \"1998-05-14\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Register monitor",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/devices",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"hospitalId\": \"{{hospitalId}}\",\n  \"deviceType\": \"Heart monitor\",\n  \"serialNumber\": \"SIM-{{$guid}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"deviceId\", pm.response.json().data.deviceId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Find monitor",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/devices/{{deviceId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Assign monitor",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/devices/assignments",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deviceId\": \"{{deviceId}}\",\n  \"patientId\": \"{{patientId}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"assignmentId\", pm.response.json().data.assignmentId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Telemetry lookup",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/devices/{{deviceId}}/patient",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{lookupToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Correct mapping\", () => { const d = pm.response.json().data; pm.expect(d.patientId).to.equal(pm.collectionVariables.get(\"patientId\")); pm.expect(d.assignmentStatus).to.equal(\"ACTIVE\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject duplicate assignment",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/devices/assignments",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deviceId\": \"{{deviceId}}\",\n  \"patientId\": \"{{patientId}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"Expected error\", () => pm.expect(pm.response.json().errorCode).to.equal(\"DEVICE_ALREADY_ASSIGNED\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Release monitor",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/v1/devices/{{deviceId}}/unassign?assignmentId={{assignmentId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Check released monitor",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/devices/{{deviceId}}/patient",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{lookupToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Expected error\", () => pm.expect(pm.response.json().errorCode).to.equal(\"DEVICE_NOT_ASSIGNED\"));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+PASS 201 Register hospital
+PASS 200 Find hospital
+PASS 201 Register patient
+PASS 200 Find patient
+PASS 200 List patients
+PASS 200 Update patient
+PASS 201 Register monitor
+PASS 200 Find monitor
+PASS 201 Assign monitor
+PASS 200 Telemetry lookup
+PASS 409 Reject duplicate assignment
+PASS 200 Release monitor
+PASS 404 Check released monitor
