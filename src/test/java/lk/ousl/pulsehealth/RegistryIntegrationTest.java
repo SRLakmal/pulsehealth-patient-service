@@ -1,12 +1,12 @@
 package lk.ousl.pulsehealth;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -50,12 +50,12 @@ class RegistryIntegrationTest {
     }
 
     private String hospital() throws Exception {
-        return create("/hospitals", Map.of("hospitalName","Demo Hospital","location","Colombo")).get("hospitalId").asText();
+        return create("/hospitals", Map.of("hospitalName","Demo Hospital","location","Colombo")).get("hospitalId").asString();
     }
 
     private String patient(String hospital) throws Exception {
         return create("/patients", Map.of("hospitalId",hospital,"patientName","Synthetic Case",
-                "dateOfBirth","1995-05-20")).get("patientId").asText();
+                "dateOfBirth","1995-05-20")).get("patientId").asString();
     }
 
     private Map<String,String> newDevice() {
@@ -71,7 +71,7 @@ class RegistryIntegrationTest {
         hospitalId = hospital();
         patientId = patient(hospitalId);
         serial = "SIM-" + UUID.randomUUID();
-        deviceId = create("/devices", newDevice()).get("deviceId").asText();
+        deviceId = create("/devices", newDevice()).get("deviceId").asString();
         lookup = BASE + "/devices/" + deviceId + "/patient";
     }
 
@@ -100,7 +100,7 @@ class RegistryIntegrationTest {
 
     @Test
     void duplicateAndStaleReleaseAreRejected() throws Exception {
-        var original = create("/devices/assignments", assignment(patientId)).get("assignmentId").asText();
+        var original = create("/devices/assignments", assignment(patientId)).get("assignmentId").asString();
         admin(payload(post(BASE+"/devices/assignments"), assignment(patientId)))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.errorCode").value("DEVICE_ALREADY_ASSIGNED"));
         String release = BASE+"/devices/"+deviceId+"/unassign?assignmentId="+original;
