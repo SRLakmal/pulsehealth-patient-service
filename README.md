@@ -54,6 +54,10 @@ python3 demo/check.py
 
 For a standalone API omit EUREKA_ENABLED and run `VERIFY_REGISTRY='' python3 demo/check.py`. Flyway installs the schema on startup. See evidence/ for local results including a real PostgreSQL migration, HTTP checks, JaCoCo and registry screenshots. The Docker configuration and Actions syntax were checked. The recorded tests used Java processes, not Docker or AWS.
 
+## Member 01 first deployment
+
+See [the Sydney deployment guide](aws/README.md) for the read-only check, the zero-task bootstrap and the manual release. Run the check before creating any resources. The AWS image uses ci.Dockerfile, including its health probe and regional trust bundle.
+
 ## Shared deployment plan
 
 - Use one trusted, network-reachable Eureka registry for the five applications. The included discovery project is a loopback demo with no login. Keep it private. Do not expose ports 8761 or 5432 to the internet. Configure cross-account connectivity, DNS and inbound rules before testing.

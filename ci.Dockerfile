@@ -5,6 +5,8 @@ RUN apt-get -o APT::Update::Error-Mode=any update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY target/patient-service.jar app.jar
+COPY target/Health.class Health.class
+COPY aws/sydney-rds.crt sydney-rds.crt
 ENV BIND_ADDRESS=0.0.0.0
 USER 10001
 EXPOSE 8081

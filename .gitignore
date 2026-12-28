@@ -13,3 +13,5 @@ target/
 
 __pycache__/
 *.pyc
+
+member01-parameters.json

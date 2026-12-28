@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: Publish and deploy the tested image to the configured ECS service
+        description: Publish and deploy to the configured ECS service, starting one task if scaled to zero
         required: true
         type: boolean
         default: false
@@ -36,6 +36,8 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
+      - name: Test the read-only AWS configuration checks
+        run: python3 aws/test_check.py
       - name: Verify with PostgreSQL and collect coverage
         run: mvn -B -ntp clean verify
       - name: SonarQube Cloud quality gate
@@ -62,6 +64,8 @@ jobs:
       - name: Package tested JAR and scan with Trivy
         run: |
           set -eo pipefail
+          echo 'd73890748b5a95551800df8a6f07c9c800e32ed34da7e6c9505918bf8ac2398b  aws/sydney-rds.crt' | sha256sum --check
+          javac --release 17 -d target aws/Health.java
           docker build -f ci.Dockerfile -t "patient:$GITHUB_SHA" .
           docker save "patient:$GITHUB_SHA" > "$RUNNER_TEMP/patient.tar"
           docker run --rm -v "$RUNNER_TEMP/patient.tar:/image.tar:ro" ghcr.io/aquasecurity/trivy:0.76.1 \
@@ -74,7 +78,9 @@ jobs:
           for n in {1..30}; do docker exec smoke-pg pg_isready -h localhost -U postgres && break || sleep 2; done
           docker run -d --name smoke-api --network host -e JWT_SECRET -e DB_PASSWORD -e DB_USER=postgres \
             -e DB_URL=jdbc:postgresql://127.0.0.1:5433/postgres -e BIND_ADDRESS=127.0.0.1 "patient:$GITHUB_SHA"
+          set -o pipefail
           VERIFY_REGISTRY='' python3 demo/check.py | tee smoke.txt
+          docker exec smoke-api java -cp /app Health
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -96,6 +102,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency: member01-deploy
+    timeout-minutes: 25
     environment: member01
     permissions:
       id-token: write
@@ -116,6 +123,11 @@ jobs:
       - name: Release by digest and verify the service revision
         run: |
           set -euo pipefail
+          test "$AWS_REGION" = ap-southeast-2
+          test "$ECR_REPO" = pulsehealth-patient-service
+          test "$CLUSTER" = pulsehealth-member01
+          test "$SERVICE" = patient-service
+          test "$CONTAINER" = patient
           : "${ECR_REPO:?}" "${CLUSTER:?}" "${SERVICE:?}" "${CONTAINER:?}"
           uri=$(aws ecr describe-repositories --repository-names "$ECR_REPO" --query 'repositories[0].repositoryUri' --output text)
           aws ecr get-login-password | docker login --username AWS --password-stdin "${uri%%/*}"
@@ -126,13 +138,18 @@ jobs:
           digest=$(aws ecr describe-images --repository-name "$ECR_REPO" --image-ids "imageTag=$tag" --query 'imageDetails[0].imageDigest' --output text)
           [[ "$digest" == sha256:* ]]
           current=$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" --query 'services[0].taskDefinition' --output text)
+          [[ "$current" == arn:aws:ecs:ap-southeast-2:*:task-definition/pulsehealth-member01-patient:* ]]
           aws ecs describe-task-definition --task-definition "$current" --query taskDefinition |
             jq -e --arg name "$CONTAINER" --arg image "$uri@$digest" '
               select(any(.containerDefinitions[]; .name == $name)) |
               (.containerDefinitions[] | select(.name == $name).image) = $image |
               del(.taskDefinitionArn,.revision,.status,.requiresAttributes,.compatibilities,.registeredAt,.registeredBy,.deregisteredAt)' > task.json
           revision=$(aws ecs register-task-definition --cli-input-json file://task.json --query taskDefinition.taskDefinitionArn --output text)
-          aws ecs update-service --cluster "$CLUSTER" --service "$SERVICE" --task-definition "$revision" >/dev/null
+          count=$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" --query 'services[0].desiredCount' --output text)
+          [[ "$count" =~ ^[0-9]+$ ]]
+          scale=()
+          if [[ "$count" == 0 ]]; then scale=(--desired-count 1); fi
+          aws ecs update-service "${scale[@]}" --cluster "$CLUSTER" --service "$SERVICE" --task-definition "$revision" >/dev/null
           aws ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE"
           aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" |
             jq -e --arg rev "$revision" '.services[0] | .taskDefinition == $rev and .runningCount > 0'
