@@ -1,0 +1,191 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: PulseHealth Member 01 first deployment, Sydney only. No public inbound rules.
+Parameters:
+  Vpc:
+    Type: AWS::EC2::VPC::Id
+  PublicSubnets:
+    Type: List<AWS::EC2::Subnet::Id>
+  DatabaseGroup:
+    Type: AWS::EC2::SecurityGroup::Id
+  DatabaseHost:
+    Type: String
+    AllowedPattern: '^[a-zA-Z0-9.-]+\.ap-southeast-2\.rds\.amazonaws\.com$'
+  DatabaseSecret:
+    Type: String
+    AllowedPattern: '^arn:aws:secretsmanager:ap-southeast-2:[0-9]{12}:secret:[A-Za-z0-9/_+=.@!-]+$'
+    Description: Secret ARN for a dedicated patient_management_db schema owner with username and password keys.
+  ExistingProvider:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^arn:aws:iam::[0-9]{12}:oidc-provider/token\.actions\.githubusercontent\.com$'
+Conditions:
+  NewProvider: !Equals [!Ref ExistingProvider, '']
+Resources:
+  Provider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: NewProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /ecs/pulsehealth-member01/patient
+      RetentionInDays: 7
+  SigningKey:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: PulseHealth Member 01 test signing material
+      GenerateSecretString:
+        PasswordLength: 64
+        ExcludePunctuation: true
+  TaskSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: No inbound traffic. Egress to ECR and AWS APIs over TLS and RDS over PostgreSQL.
+      VpcId: !Ref Vpc
+      SecurityGroupEgress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0}
+        - {IpProtocol: tcp, FromPort: 5432, ToPort: 5432, DestinationSecurityGroupId: !Ref DatabaseGroup}
+  AllowAppToRds:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref DatabaseGroup
+      IpProtocol: tcp
+      FromPort: 5432
+      ToPort: 5432
+      SourceSecurityGroupId: !GetAtt TaskSecurityGroup.GroupId
+      Description: PulseHealth Member 01 isolated Fargate task
+  Execution:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ecs-tasks.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {aws:SourceAccount: !Ref 'AWS::AccountId'}
+              ArnLike: {aws:SourceArn: !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:*'}
+      Policies:
+        - PolicyName: StartPatient
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Effect: Allow
+                Action: [ecr:BatchCheckLayerAvailability, ecr:GetDownloadUrlForLayer, ecr:BatchGetImage]
+                Resource: !Sub 'arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/pulsehealth-patient-service'
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt Logs.Arn
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: [!Ref SigningKey, !Ref DatabaseSecret]
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: pulsehealth-member01
+  SeedDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: pulsehealth-member01-patient
+      RequiresCompatibilities: [FARGATE]
+      Cpu: '512'
+      Memory: '1024'
+      NetworkMode: awsvpc
+      ExecutionRoleArn: !GetAtt Execution.Arn
+      ContainerDefinitions:
+        - Name: patient
+          Essential: true
+          Image: !Sub '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/pulsehealth-patient-service:awaiting-first-release'
+          PortMappings: [{ContainerPort: 8081, Protocol: tcp}]
+          Environment:
+            - Name: DB_URL
+              Value: !Sub 'jdbc:postgresql://${DatabaseHost}:5432/patient_management_db?sslmode=verify-full&sslrootcert=/app/sydney-rds.crt'
+            - {Name: EUREKA_ENABLED, Value: 'false'}
+            - {Name: JAVA_TOOL_OPTIONS, Value: '-XX:MaxRAMPercentage=60.0'}
+          Secrets:
+            - {Name: DB_USER, ValueFrom: !Sub '${DatabaseSecret}:username::'}
+            - {Name: DB_PASSWORD, ValueFrom: !Sub '${DatabaseSecret}:password::'}
+            - {Name: JWT_SECRET, ValueFrom: !Ref SigningKey}
+          HealthCheck:
+            Command: [CMD, java, -cp, /app, Health]
+            Interval: 30
+            StartPeriod: 120
+            Retries: 3
+            Timeout: 10
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref Logs
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: api
+  Service:
+    Type: AWS::ECS::Service
+    DependsOn: AllowAppToRds
+    Properties:
+      Cluster: !Ref Cluster
+      ServiceName: patient-service
+      DesiredCount: 0
+      LaunchType: FARGATE
+      PlatformVersion: LATEST
+      TaskDefinition: !Ref SeedDefinition
+      DeploymentConfiguration:
+        DeploymentCircuitBreaker: {Enable: true, Rollback: true}
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          SecurityGroups: [!GetAtt TaskSecurityGroup.GroupId]
+          Subnets: !Ref PublicSubnets
+  ReleaseRole:
+    Type: AWS::IAM::Role
+    Properties:
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If [NewProvider, !Ref Provider, !Ref ExistingProvider]
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: repo:SRLakmal@72981652/pulsehealth-patient-service@1498973560:environment:member01
+      Policies:
+        - PolicyName: ReleasePatient
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Effect: Allow
+                Action: [ecr:DescribeRepositories, ecr:DescribeImages, ecr:BatchCheckLayerAvailability, ecr:InitiateLayerUpload, ecr:UploadLayerPart, ecr:CompleteLayerUpload, ecr:PutImage, ecr:BatchGetImage]
+                Resource: !Sub 'arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/pulsehealth-patient-service'
+              - Effect: Allow
+                Action: [ecs:DescribeServices, ecs:UpdateService]
+                Resource: !Ref Service
+              - Effect: Allow
+                Action: [ecs:DescribeTaskDefinition, ecs:RegisterTaskDefinition]
+                Resource: '*'
+                Condition:
+                  StringEquals: {aws:RequestedRegion: !Ref 'AWS::Region'}
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt Execution.Arn
+                Condition:
+                  StringEquals: {iam:PassedToService: ecs-tasks.amazonaws.com}
+Outputs:
+  Role:
+    Value: !GetAtt ReleaseRole.Arn
+  ClusterName:
+    Value: !Ref Cluster
+  ServiceName:
+    Value: !GetAtt Service.Name
+  TaskGroup:
+    Value: !GetAtt TaskSecurityGroup.GroupId
